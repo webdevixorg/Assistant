@@ -22,11 +22,12 @@ import type {
 import {
   buildGroundedContext,
   buildReceiptParsePrompt,
-  callGeminiEdgeFunction,
+  callGroqApi,
+  DEFAULT_CLIENT_GROQ_MODEL,
   extractJsonFromText,
   localParseUtilizationCommand,
   type ParsedReceiptPayload,
-} from '../lib/gemini';
+} from '../lib/groq';
 
 interface Props {
   pantryItems: PantryUtilizationItem[];
@@ -44,7 +45,7 @@ interface Props {
 
 type CopilotMode = 'utilization' | 'receipt' | 'chat';
 
-export function GeminiCopilotView({
+export function GroqCopilotView({
   pantryItems,
   products,
   storeSavings,
@@ -53,23 +54,20 @@ export function GeminiCopilotView({
   onToast,
 }: Props) {
   const [mode, setMode] = useState<CopilotMode>('utilization');
-  const [model, setModel] = useState('gemini-2.5-flash');
+  const [model, setModel] = useState(DEFAULT_CLIENT_GROQ_MODEL);
   const [loading, setLoading] = useState(false);
-  const [billingWarning, setBillingWarning] = useState<string | null>(null);
+  const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
 
-  // Mode 1: Natural-language progressive utilization updates
   const [usageInput, setUsageInput] = useState('');
   const [usageResult, setUsageResult] = useState<{
-    source: 'gemini' | 'local';
+    source: 'groq' | 'local';
     summary: string;
     actions: AiUtilizationAction[];
   } | null>(null);
 
-  // Mode 2: Receipt parser
   const [receiptText, setReceiptText] = useState('');
   const [parsedReceipt, setParsedReceipt] = useState<ParsedReceiptPayload | null>(null);
 
-  // Mode 3: Grounded Gemini Chat
   const [chatInput, setChatInput] = useState('');
   const [chatHistory, setChatHistory] = useState<
     Array<{ role: 'user' | 'assistant'; text: string; model?: string }>
@@ -79,7 +77,7 @@ export function GeminiCopilotView({
     const q = usageInput.trim();
     if (!q) return;
     setLoading(true);
-    setBillingWarning(null);
+    setQuotaWarning(null);
 
     if (forceLocal) {
       const local = localParseUtilizationCommand(q, products, pantryItems);
@@ -93,10 +91,9 @@ export function GeminiCopilotView({
       name: p.unified_product_name,
     }));
 
-    const res = await callGeminiEdgeFunction({
+    const res = await callGroqApi({
       model,
-      systemInstruction:
-        'Convert household pantry usage updates into strict JSON actions matched against the catalog. Return ONLY JSON: {"summary":"...","actions":[{"type":"set_utilization"|"refill","unified_product_id":"UNI-XXXX","product_name":"...","utilization_pct":0-100,"qty":1}]}',
+      mode: 'update_utilization',
       prompt: `CATALOG: ${JSON.stringify(catalogList)}\n\nUSER UPDATE: "${q}"\n\nNote: 100 = completely finished/empty, 50 = half used, 0 = freshly refilled.`,
     });
 
@@ -105,18 +102,17 @@ export function GeminiCopilotView({
         res.text
       );
       if (parsed && Array.isArray(parsed.actions)) {
-        setUsageResult({ source: 'gemini', summary: parsed.summary, actions: parsed.actions });
+        setUsageResult({ source: 'groq', summary: parsed.summary, actions: parsed.actions });
       } else {
         const local = localParseUtilizationCommand(q, products, pantryItems);
         setUsageResult({ source: 'local', ...local });
       }
     } else {
-      if (res.isBillingError) {
-        setBillingWarning(res.error || 'Gemini billing credits depleted.');
+      if (res.isQuotaError) {
+        setQuotaWarning(res.error || 'Groq rate limit reached.');
       } else {
-        onToast(res.error || 'Gemini request failed', 'err');
+        onToast(res.error || 'Groq request failed', 'err');
       }
-      // Automatically fall back to deterministic local NLP so user isn't blocked!
       const local = localParseUtilizationCommand(q, products, pantryItems);
       setUsageResult({ source: 'local', ...local });
     }
@@ -164,13 +160,13 @@ export function GeminiCopilotView({
     const raw = receiptText.trim();
     if (!raw) return;
     setLoading(true);
-    setBillingWarning(null);
+    setQuotaWarning(null);
 
-    const { systemInstruction, prompt } = buildReceiptParsePrompt(raw, products);
-    const res = await callGeminiEdgeFunction({ model, systemInstruction, prompt });
+    const { prompt } = buildReceiptParsePrompt(raw, products);
+    const res = await callGroqApi({ model, mode: 'parse_receipt', prompt });
 
     if (!res.ok) {
-      if (res.isBillingError) setBillingWarning(res.error || 'Gemini credits depleted.');
+      if (res.isQuotaError) setQuotaWarning(res.error || 'Groq rate limit reached.');
       else onToast(res.error || 'Receipt parse failed', 'err');
       setLoading(false);
       return;
@@ -178,10 +174,10 @@ export function GeminiCopilotView({
 
     const parsed = extractJsonFromText<ParsedReceiptPayload>(res.text);
     if (!parsed || !Array.isArray(parsed.lines) || parsed.lines.length === 0) {
-      onToast('Gemini responded, but no receipt lines could be extracted. Try pasting clearer text.', 'err');
+      onToast('Groq responded, but no receipt lines could be extracted. Try pasting clearer text.', 'err');
     } else {
       setParsedReceipt(parsed);
-      onToast(`Parsed ${parsed.lines.length} receipt items with Gemini!`);
+      onToast(`Parsed ${parsed.lines.length} receipt items with Groq!`);
     }
     setLoading(false);
   };
@@ -192,13 +188,12 @@ export function GeminiCopilotView({
     setChatInput('');
     setChatHistory((prev) => [...prev, { role: 'user', text: q }]);
     setLoading(true);
-    setBillingWarning(null);
+    setQuotaWarning(null);
 
     const context = buildGroundedContext(pantryItems, storeSavings);
-    const res = await callGeminiEdgeFunction({
+    const res = await callGroqApi({
       model,
-      systemInstruction:
-        'You are PantryPulse AI, an expert grocery assistant for a Sri Lankan household shopping at Keells Super and Glomark (LKR). Use ONLY the live pantry utilization and store savings context provided. Give crisp, actionable, bulleted recommendations with LKR estimates.',
+      mode: 'chat',
       prompt: `LIVE_PANTRY_CONTEXT:\n${context}\n\nUSER QUESTION:\n${q}`,
     });
 
@@ -208,10 +203,10 @@ export function GeminiCopilotView({
         { role: 'assistant', text: res.text, model: res.model },
       ]);
     } else {
-      if (res.isBillingError) setBillingWarning(res.error || 'Gemini credits depleted.');
+      if (res.isQuotaError) setQuotaWarning(res.error || 'Groq rate limit reached.');
       setChatHistory((prev) => [
         ...prev,
-        { role: 'assistant', text: `⚠️ ${res.error || 'Gemini call failed.'}` },
+        { role: 'assistant', text: `⚠️ ${res.error || 'Groq call failed.'}` },
       ]);
     }
     setLoading(false);
@@ -225,13 +220,13 @@ export function GeminiCopilotView({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
               <Sparkles className="h-3 w-3" />
-              Connected to Server API: /api/gemini (Neon Postgres + Gemini)
+              Connected to Server API: /api/ai (Neon Postgres + Groq)
             </div>
             <h2 className="text-xl font-extrabold tracking-tight">
-              Gemini Shopping List Automation
+              Groq Shopping List Automation
             </h2>
             <p className="text-xs text-slate-300 max-w-xl">
-              Automate progressive utilization updates in plain English, auto-parse Keells/Glomark receipts to refill stock, and optimize your store split with Gemini.
+              Automate progressive utilization updates in plain English, auto-parse Keells/Glomark receipts to refill stock, and optimize your store split with Groq.
             </p>
           </div>
 
@@ -242,9 +237,10 @@ export function GeminiCopilotView({
               onChange={(e) => setModel(e.target.value)}
               className="rounded-xl border border-slate-700 bg-slate-800/90 px-3 py-1.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
             >
-              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+              <option value="openai/gpt-oss-120b">openai/gpt-oss-120b</option>
+              <option value="openai/gpt-oss-20b">openai/gpt-oss-20b</option>
+              <option value="qwen/qwen3.8-27b">qwen/qwen3.8-27b</option>
+              <option value="qwen/qwen3.6-27b">qwen/qwen3.6-27b</option>
             </select>
           </div>
         </div>
@@ -274,26 +270,25 @@ export function GeminiCopilotView({
         </div>
       </div>
 
-      {/* Billing Warning if Gemini 402 triggers */}
-      {billingWarning && (
+      {/* Quota Warning if Groq 429 triggers */}
+      {quotaWarning && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-950">
-              <strong className="font-bold">Gemini API Studio Credits Depleted (HTTP 402)</strong>
+              <strong className="font-bold">Groq API Rate Limit / Quota Reached (HTTP 429)</strong>
               <p className="mt-0.5 text-amber-900/90">
-                Your <code className="font-mono">/api/gemini</code> endpoint connected cleanly, but your AI Studio key returned{' '}
-                <code className="font-mono">RESOURCE_EXHAUSTED</code>. Top up billing or set a fresh <code className="font-mono">GEMINI_API_KEY</code> in <code className="font-mono">.env.local</code>. (For Usage Updates, the built-in Local NLP Parser automatically handled your command!)
+                Your <code className="font-mono">/api/ai</code> endpoint connected cleanly, but Groq returned a rate-limit error. Check your <code className="font-mono">GROQ_API_KEY</code> limits in Groq Console. (For Usage Updates, the built-in Local NLP Parser automatically handled your command!)
               </p>
             </div>
           </div>
           <a
-            href="https://aistudio.google.com/apikey"
+            href="https://console.groq.com/keys"
             target="_blank"
             rel="noreferrer"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-800"
           >
-            Open AI Studio
+            Open Groq Console
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
@@ -307,7 +302,7 @@ export function GeminiCopilotView({
               Update Pantry Utilization or Refill in Plain English
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Tell Gemini what you used or bought — it maps items to your catalog and updates sliders or pre-fills a Refill receipt.
+              Tell Groq what you used or bought — it maps items to your catalog and updates sliders or pre-fills a Refill receipt.
             </p>
           </div>
 
@@ -342,7 +337,7 @@ export function GeminiCopilotView({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
             >
               {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              Parse with Gemini
+              Parse with Groq
             </button>
             <button
               onClick={() => runUsageAutomation(true)}
@@ -362,7 +357,7 @@ export function GeminiCopilotView({
                   {usageResult.summary}
                 </span>
                 <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-emerald-800 border border-emerald-200">
-                  {usageResult.source === 'gemini' ? 'Gemini AI' : 'Local NLP'}
+                  {usageResult.source === 'groq' ? 'Groq AI' : 'Local NLP'}
                 </span>
               </div>
 
@@ -419,7 +414,7 @@ export function GeminiCopilotView({
               Paste Keells / Glomark Receipt Text → Auto-Refill Pantry
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Gemini extracts bill details, prices, discounts, and maps every line item to your Neon Postgres <code className="font-mono">UNI-XXXX</code> catalog.
+              Groq extracts bill details, prices, discounts, and maps every line item to your Neon Postgres <code className="font-mono">UNI-XXXX</code> catalog.
             </p>
           </div>
 
@@ -438,7 +433,7 @@ export function GeminiCopilotView({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
             >
               {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-              Parse Receipt with Gemini
+              Parse Receipt with Groq
             </button>
 
             {parsedReceipt && parsedReceipt.lines && (
@@ -486,7 +481,7 @@ export function GeminiCopilotView({
               <div className="flex flex-col items-center justify-center py-10 text-center text-slate-400">
                 <Bot className="h-8 w-8 mb-2 text-emerald-600/60" />
                 <p className="text-xs font-semibold text-slate-600">
-                  Ask Gemini anything about your live pantry &amp; shopping list
+                  Ask Groq anything about your live pantry &amp; shopping list
                 </p>
                 <p className="text-[11px] mt-0.5">
                   Automatically grounded in your {pantryItems.length} tracked staples &amp; store discount rates.
@@ -523,7 +518,7 @@ export function GeminiCopilotView({
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Ask Gemini to plan a trip, budget, or meal plan…"
+              placeholder="Ask Groq to plan a trip, budget, or meal plan…"
               className="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />
             <button

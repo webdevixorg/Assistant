@@ -1,13 +1,32 @@
-import { handleGetDashboard } from '../server/neonHandlers.js';
+import { handleGetDashboard } from '../server/neonHandlers.ts';
+import {
+  authenticateWebRequest,
+  fromWebRequest,
+  getClientIp,
+  jsonResponse,
+} from '../server/security/auth.ts';
+import { toSafeErrorResponse } from '../server/security/errors.ts';
+import { enforceRateLimit } from '../server/security/rateLimit.ts';
+import { parseDashboardQuery } from '../server/security/validation.ts';
 
-export async function GET() {
+export async function GET(request: Request): Promise<Response> {
+  const reqHeaders = fromWebRequest(request);
+  const ip = getClientIp(reqHeaders);
+
   try {
-    const data = await handleGetDashboard();
-    return Response.json(data);
+    const auth = authenticateWebRequest(reqHeaders);
+    await enforceRateLimit({
+      key: `api:dashboard:${auth.actorId}:${ip}`,
+      limit: 60,
+      windowSeconds: 60,
+    });
+
+    const url = new URL(request.url, 'http://localhost');
+    const options = parseDashboardQuery(url.searchParams);
+    const data = await handleGetDashboard(options);
+    return jsonResponse(data, 200);
   } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : 'Failed to load dashboard' },
-      { status: 500 }
-    );
+    const safe = toSafeErrorResponse(err, 'api.dashboard');
+    return jsonResponse(safe.body, safe.status, safe.headers);
   }
 }

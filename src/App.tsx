@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Database,
   Droplets,
+  Lock,
+  LogOut,
   Package,
   RefreshCw,
   Sparkles,
@@ -15,14 +17,17 @@ import type {
   UtilizationOverride,
 } from './types/db';
 import {
+  AuthRequiredError,
   buildPantryUtilizationList,
   loadLiveDashboardData,
   logRefillReceipt,
+  loginWithPasscode,
+  logoutSession,
   syncUtilizationOverride,
   voidReceiptById,
 } from './lib/api';
 import { PantryListView } from './components/PantryListView';
-import { GeminiCopilotView } from './components/GeminiCopilotView';
+import { GroqCopilotView } from './components/GroqCopilotView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { CatalogReceiptsView } from './components/CatalogReceiptsView';
 import { RefillModal } from './components/RefillModal';
@@ -37,6 +42,10 @@ export function App() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [passcode, setPasscode] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'err' } | null>(null);
 
   const [localOverrides, setLocalOverrides] = useState<Record<string, UtilizationOverride>>(() => {
@@ -74,15 +83,47 @@ export function App() {
     setError(null);
     try {
       const live = await loadLiveDashboardData();
+      setAuthRequired(false);
       setData(live);
       if (Object.keys(live.remoteOverrides).length > 0) {
         setLocalOverrides((prev) => ({ ...prev, ...live.remoteOverrides }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed loading Neon Postgres data');
+      if (err instanceof AuthRequiredError) {
+        setAuthRequired(true);
+        setData(null);
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed loading Neon Postgres data');
+      }
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  const handleLogin = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!passcode.trim()) return;
+      setAuthSubmitting(true);
+      setAuthError(null);
+      try {
+        await loginWithPasscode(passcode);
+        setPasscode('');
+        setAuthRequired(false);
+        await refreshData();
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Sign-in failed');
+      } finally {
+        setAuthSubmitting(false);
+      }
+    },
+    [passcode, refreshData]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await logoutSession();
+    setData(null);
+    setAuthRequired(true);
   }, []);
 
   useEffect(() => {
@@ -130,10 +171,10 @@ export function App() {
       }
       return next;
     });
-    syncUtilizationOverride(uid, pct).catch(() => {
-      // non-blocking remote sync
+    syncUtilizationOverride(uid, pct).catch((err) => {
+      showToast(err instanceof Error ? err.message : 'Failed syncing utilization', 'err');
     });
-  }, []);
+  }, [showToast]);
 
   const handleTogglePin = useCallback((uid: string) => {
     setPinnedArr((prev) =>
@@ -177,6 +218,55 @@ export function App() {
     [pantryItems]
   );
 
+  if (authRequired) {
+    return (
+      <div className="min-h-screen bg-[#F6F6F3] flex items-center justify-center p-4">
+        <form
+          onSubmit={handleLogin}
+          className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base font-extrabold text-slate-950">PantryPulse</h1>
+              <p className="text-xs text-slate-500">Sign in to access your pantry & receipts</p>
+            </div>
+          </div>
+
+          {authError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+              {authError}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+              Access Passcode
+            </label>
+            <input
+              type="password"
+              value={passcode}
+              onChange={(e) => setPasscode(e.target.value)}
+              placeholder="Enter server passcode"
+              autoComplete="current-password"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={authSubmitting || !passcode.trim()}
+            className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+          >
+            {authSubmitting ? 'Signing in…' : 'Sign In'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F6F6F3] text-slate-900">
       {/* Top Navigation */}
@@ -191,7 +281,7 @@ export function App() {
                 PantryPulse
               </h1>
               <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-                Progressive Utilization • Refill • Gemini AI
+                Progressive Utilization • Refill • Groq AI
               </p>
             </div>
           </div>
@@ -201,7 +291,7 @@ export function App() {
             {(
               [
                 ['pantry', 'Shopping & Usage', Droplets, urgentCount],
-                ['ai', 'Gemini AI', Sparkles, 0],
+                ['ai', 'Groq AI', Sparkles, 0],
                 ['analytics', 'Analytics', BarChart3, 0],
                 ['catalog', 'Catalog & Receipts', Package, 0],
               ] as const
@@ -246,6 +336,13 @@ export function App() {
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            <button
+              onClick={handleLogout}
+              className="rounded-xl border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+              title="Sign Out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
@@ -277,7 +374,7 @@ export function App() {
             )}
 
             {tab === 'ai' && (
-              <GeminiCopilotView
+              <GroqCopilotView
                 pantryItems={pantryItems}
                 products={data.products}
                 storeSavings={data.storeSavings}

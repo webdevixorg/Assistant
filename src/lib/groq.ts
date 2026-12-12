@@ -7,32 +7,32 @@ import type {
 } from '../types/db';
 import { todayIsoDate } from './format';
 
-const GEMINI_API_URL = '/api/gemini';
+const GROQ_API_URL = '/api/ai';
+export const DEFAULT_CLIENT_GROQ_MODEL = 'openai/gpt-oss-120b';
 
-export interface GeminiCallResult {
+export interface GroqCallResult {
   ok: boolean;
   text: string;
   model?: string;
-  isBillingError?: boolean;
+  isQuotaError?: boolean;
   error?: string;
 }
 
-export async function callGeminiEdgeFunction(params: {
+export async function callGroqApi(params: {
   prompt: string;
   model?: string;
-  systemInstruction?: string;
   mode?: 'raw' | 'chat' | 'parse_receipt' | 'update_utilization' | 'optimize_trip';
-}): Promise<GeminiCallResult> {
+}): Promise<GroqCallResult> {
   try {
-    const res = await fetch(GEMINI_API_URL, {
+    const res = await fetch(GROQ_API_URL, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         prompt: params.prompt,
-        model: params.model || 'gemini-2.5-flash',
-        ...(params.systemInstruction ? { systemInstruction: params.systemInstruction } : {}),
+        model: params.model || DEFAULT_CLIENT_GROQ_MODEL,
         ...(params.mode ? { mode: params.mode } : {}),
       }),
     });
@@ -40,17 +40,16 @@ export async function callGeminiEdgeFunction(params: {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const rawErr = typeof data.error === 'string' ? data.error : `HTTP ${res.status}`;
-      const isBilling =
-        rawErr.includes('402') ||
-        rawErr.includes('RESOURCE_EXHAUSTED') ||
-        rawErr.includes('prepayment credits') ||
+      const isQuota =
+        res.status === 429 ||
+        rawErr.includes('rate limit') ||
         rawErr.includes('quota');
       return {
         ok: false,
         text: '',
-        isBillingError: isBilling,
-        error: isBilling
-          ? 'Gemini API credits depleted (402 RESOURCE_EXHAUSTED). Top up AI Studio billing or use Smart Local Fallback below.'
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Groq API rate limit or quota reached (HTTP 429). Wait a moment or use Smart Local Fallback below.'
           : rawErr,
       };
     }
@@ -64,7 +63,7 @@ export async function callGeminiEdgeFunction(params: {
     return {
       ok: false,
       text: '',
-      error: err instanceof Error ? err.message : 'Network error reaching /api/gemini',
+      error: err instanceof Error ? err.message : 'Network error reaching /api/ai',
     };
   }
 }
@@ -84,7 +83,7 @@ export function extractJsonFromText<T>(text: string): T | null {
 
 /**
  * Deterministic local NLP parser for progressive utilization & refill commands
- * so natural-language updates work immediately even when Gemini quota is offline.
+ * so natural-language updates work immediately even offline.
  */
 export function localParseUtilizationCommand(
   input: string,
@@ -128,7 +127,6 @@ export function localParseUtilizationCommand(
     const qtyMatch = low.match(/\b(\d+(?:\.\d+)?)\s*(?:kg|l|litres?|packs?|pcs?|units?|loaves?|bottles?)?\b/);
     const qty = qtyMatch && Number(qtyMatch[1]) < 20 ? Number(qtyMatch[1]) : undefined;
 
-    // Strip stop words and find best product match
     const cleaned = low
       .replace(
         /\b(we|i|just|have|has|had|the|my|our|some|of|a|an|is|are|was|were|finished|finish|empty|out|ran|almost|nearly|gone|low|on|running|half|used|left|remaining|refill|refilled|bought|restock|restocked|got|add|to|list|for|now|today|please|\d+%?)\b/g,
@@ -140,7 +138,6 @@ export function localParseUtilizationCommand(
     const tokens = cleaned.split(/\s+/).filter((t) => t.length >= 3);
     if (tokens.length === 0) continue;
 
-    // Score active pantry items first, then full catalog
     const scorePool = [
       ...pantryItems.map((p) => ({
         uid: p.unified_product_id,
@@ -243,7 +240,7 @@ export function buildGroundedContext(
 export function buildReceiptParsePrompt(
   rawReceiptText: string,
   topProducts: UnifiedProduct[]
-): { systemInstruction: string; prompt: string } {
+): { prompt: string } {
   const catalogSample = topProducts.slice(0, 100).map((p) => ({
     id: p.unified_product_id,
     name: p.unified_product_name,
@@ -252,8 +249,6 @@ export function buildReceiptParsePrompt(
   }));
 
   return {
-    systemInstruction:
-      'You are a precise Sri Lankan supermarket receipt parser (Keells Super / Glomark). Return ONLY valid JSON (no markdown commentary) matching the requested schema.',
     prompt: `Parse this receipt and match each item to the closest catalog id (or null if new).
 
 CATALOG_SAMPLE:

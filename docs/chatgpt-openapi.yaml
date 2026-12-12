@@ -1,0 +1,168 @@
+openapi: 3.1.0
+info:
+  title: PantryPulse ChatGPT Actions API
+  version: 1.0.0
+  description: >
+    Dedicated, bearer-authenticated API for integrating ChatGPT Custom GPT Actions with
+    PantryPulse. All read operations return grounded Neon PostgreSQL data. All write and
+    destructive operations enforce two-step confirmation via short-lived confirmation tokens.
+servers:
+  - url: https://assistant-smocky.vercel.app
+    description: Production Vercel deployment
+security:
+  - ChatGptBearerAuth: []
+paths:
+  /api/chatgpt/actions:
+    post:
+      operationId: executePantryPulseAction
+      summary: Execute a predefined PantryPulse read, proposed-write, or confirmation action
+      description: >
+        Invoke one of the allowed predefined PantryPulse operations.
+        Write operations (`set_product_utilization`, `create_refill_receipt`, `request_receipt_void`)
+        DO NOT modify the database immediately; they return a `confirmation_token` and summary.
+        You must present the summary to the user and only call `confirm_action` after explicit user approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatGptActionRequest'
+            examples:
+              lowStock:
+                summary: List low-stock pantry items
+                value:
+                  operation: get_low_stock_products
+                  params:
+                    limit: 15
+              spendingGlomark:
+                summary: Check Glomark spending summary
+                value:
+                  operation: get_spending_summary
+                  params:
+                    store_brand: Glomark
+              proposeUtilization:
+                summary: Propose utilization update (Step 1)
+                value:
+                  operation: set_product_utilization
+                  params:
+                    unified_product_id: UNI-0623
+                    manual_utilization_pct: 40
+              confirmWrite:
+                summary: Confirm a proposed write (Step 2)
+                value:
+                  operation: confirm_action
+                  params:
+                    confirmation_token: CNF-EXAMPLE123456
+      responses:
+        '200':
+          description: Operation completed or confirmation token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatGptActionResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid ChatGPT Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Referenced product, receipt, or confirmation token not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict (e.g. duplicate receipt submission)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    ChatGptBearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        Dedicated server-side token configured in Vercel env var `CHATGPT_BEARER_TOKEN`.
+        Independent from browser sessions and WhatsApp tokens.
+  schemas:
+    ChatGptActionRequest:
+      type: object
+      required:
+        - operation
+      additionalProperties: false
+      properties:
+        operation:
+          type: string
+          enum:
+            - get_dashboard_summary
+            - get_pantry_products
+            - get_low_stock_products
+            - get_spending_summary
+            - get_receipt_history
+            - get_product_details
+            - set_product_utilization
+            - create_refill_receipt
+            - request_receipt_void
+            - confirm_action
+            - cancel_action
+        params:
+          type: object
+          description: Operation-specific parameters validated strictly server-side.
+          additionalProperties: true
+    ChatGptActionResponse:
+      type: object
+      required:
+        - ok
+        - operation
+      properties:
+        ok:
+          type: boolean
+        operation:
+          type: string
+        status:
+          type: string
+          enum:
+            - executed
+            - confirmation_required
+        confirmed_action:
+          type: string
+        message:
+          type: string
+        cancelled:
+          type: boolean
+        data:
+          type: object
+          additionalProperties: true
+        result:
+          type: object
+          additionalProperties: true
+    ErrorResponse:
+      type: object
+      required:
+        - ok
+        - error
+        - code
+      properties:
+        ok:
+          type: boolean
+          enum: [false]
+        error:
+          type: string
+        code:
+          type: string
+        retryAfterSeconds:
+          type: integer

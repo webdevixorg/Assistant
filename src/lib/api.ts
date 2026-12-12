@@ -9,9 +9,58 @@ import type {
 
 const SYSTEM_UIDS = new Set(['UNI-0016', 'UNI-0010', 'UNI-0034']);
 
-export async function loadLiveDashboardData(): Promise<DashboardData> {
-  const res = await fetch('/api/dashboard');
+export interface AuthSessionState {
+  configured: boolean;
+  authenticated: boolean;
+  actor?: string;
+}
+
+export class AuthRequiredError extends Error {
+  constructor(message = 'Authentication required') {
+    super(message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
+export async function checkAuthSession(): Promise<AuthSessionState> {
+  const res = await fetch('/api/auth/session', { credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Failed checking session (HTTP ${res.status})`);
+  }
+  return {
+    configured: Boolean(data.configured),
+    authenticated: Boolean(data.authenticated),
+    actor: typeof data.actor === 'string' ? data.actor : undefined,
+  };
+}
+
+export async function loginWithPasscode(passcode: string): Promise<void> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passcode }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Sign-in failed (HTTP ${res.status})`);
+  }
+}
+
+export async function logoutSession(): Promise<void> {
+  await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
+}
+
+export async function loadLiveDashboardData(): Promise<DashboardData> {
+  const res = await fetch('/api/dashboard', { credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    throw new AuthRequiredError(data.error || 'Authentication required');
+  }
   if (!res.ok) {
     throw new Error(data.error || `Failed to load dashboard (HTTP ${res.status})`);
   }
@@ -128,6 +177,7 @@ export async function syncUtilizationOverride(
 ): Promise<void> {
   const res = await fetch('/api/utilization', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       unified_product_id: uid,
@@ -144,6 +194,7 @@ export async function syncUtilizationOverride(
 export async function logRefillReceipt(input: RefillReceiptInput): Promise<void> {
   const res = await fetch('/api/refill', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -156,8 +207,9 @@ export async function logRefillReceipt(input: RefillReceiptInput): Promise<void>
 export async function voidReceiptById(receiptId: string): Promise<void> {
   const res = await fetch('/api/void-receipt', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ receipt_id: receiptId }),
+    body: JSON.stringify({ receipt_id: receiptId, confirm: true }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
