@@ -1,12 +1,12 @@
-import { handleChatGptAction } from '../../server/chatgpt/actionsHandler.ts';
+import { handleChatGptAction } from '../../server/chatgpt/actionsHandler.js';
 import {
   authenticateChatGPTRequest,
   fromWebRequest,
   getClientIp,
   jsonResponse,
-} from '../../server/security/auth.ts';
-import { AppError, toSafeErrorResponse } from '../../server/security/errors.ts';
-import { enforceRateLimit } from '../../server/security/rateLimit.ts';
+} from '../../server/security/auth.js';
+import { AppError, toSafeErrorResponse } from '../../server/security/errors.js';
+import { enforceRateLimit } from '../../server/security/rateLimit.js';
 
 export async function POST(request: Request): Promise<Response> {
   const reqHeaders = fromWebRequest(request);

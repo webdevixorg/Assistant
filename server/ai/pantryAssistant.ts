@@ -11,8 +11,8 @@ import {
   queryReceiptHistory,
   querySpendingSummary,
   type OperationActor,
-} from '../neonHandlers.ts';
-import { recordAuditLog } from '../security/auditLog.ts';
+} from '../neonHandlers.js';
+import { recordAuditLog } from '../security/auditLog.js';
 import {
   cancelPendingConfirmation,
   consumePendingConfirmation,
@@ -20,14 +20,14 @@ import {
   getLatestPendingConfirmation,
   type ConfirmationChannel,
   type PendingConfirmation,
-} from '../security/confirmations.ts';
-import { AppError } from '../security/errors.ts';
+} from '../security/confirmations.js';
+import { AppError } from '../security/errors.js';
 import {
   validateProductId,
   validateReceiptId,
   validateRefillPayload,
   validateUtilizationPayload,
-} from '../security/validation.ts';
+} from '../security/validation.js';
 
 export const ALLOWED_ASSISTANT_TOOLS = [
   'get_dashboard_summary',

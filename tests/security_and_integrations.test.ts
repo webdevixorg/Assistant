@@ -2,34 +2,34 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test, { after, before } from 'node:test';
 
-import { POST as authLoginPost } from '../api/auth/login.ts';
-import { POST as authLogoutPost } from '../api/auth/logout.ts';
-import { GET as authSessionGet } from '../api/auth/session.ts';
-import { GET as dashboardGet } from '../api/dashboard.ts';
-import { POST as utilizationPost } from '../api/utilization.ts';
-import { POST as refillPost } from '../api/refill.ts';
-import { POST as voidReceiptPost } from '../api/void-receipt.ts';
-import { POST as aiPost } from '../api/ai.ts';
-import { GET as whatsappGet, POST as whatsappPost } from '../api/whatsapp/webhook.ts';
-import { POST as chatgptActionsPost } from '../api/chatgpt/actions.ts';
-import { GET as chatgptOpenApiGet } from '../api/chatgpt/openapi.ts';
+import { POST as authLoginPost } from '../api/auth/login.js';
+import { POST as authLogoutPost } from '../api/auth/logout.js';
+import { GET as authSessionGet } from '../api/auth/session.js';
+import { GET as dashboardGet } from '../api/dashboard.js';
+import { POST as utilizationPost } from '../api/utilization.js';
+import { POST as refillPost } from '../api/refill.js';
+import { POST as voidReceiptPost } from '../api/void-receipt.js';
+import { POST as aiPost } from '../api/ai.js';
+import { GET as whatsappGet, POST as whatsappPost } from '../api/whatsapp/webhook.js';
+import { POST as chatgptActionsPost } from '../api/chatgpt/actions.js';
+import { GET as chatgptOpenApiGet } from '../api/chatgpt/openapi.js';
 
-import { loadEnvFiles } from '../server/index.ts';
-import { closeDbPool, dbQuery } from '../server/db/client.ts';
+import { loadEnvFiles } from '../server/index.js';
+import { closeDbPool, dbQuery } from '../server/db/client.js';
 import {
   createSessionToken,
   hashPasscodeScrypt,
   SESSION_COOKIE_NAME,
-} from '../server/security/auth.ts';
-import { resetMemoryConfirmations } from '../server/security/confirmations.ts';
-import { redactSensitiveData } from '../server/security/errors.ts';
-import { resetMemoryRateLimits } from '../server/security/rateLimit.ts';
+} from '../server/security/auth.js';
+import { resetMemoryConfirmations } from '../server/security/confirmations.js';
+import { redactSensitiveData } from '../server/security/errors.js';
+import { resetMemoryRateLimits } from '../server/security/rateLimit.js';
 import {
   handleWhatsAppWebhookPost,
   resetMemoryProcessedWhatsAppIds,
-} from '../server/whatsapp/cloudApi.ts';
-import type { AiModelAdapter } from '../server/ai/pantryAssistant.ts';
-import { handleLogRefill, handleVoidReceipt } from '../server/neonHandlers.ts';
+} from '../server/whatsapp/cloudApi.js';
+import type { AiModelAdapter } from '../server/ai/pantryAssistant.js';
+import { handleLogRefill, handleVoidReceipt } from '../server/neonHandlers.js';
 
 const TEST_PASSCODE = 'Test-Pantry-Passcode-2026!';
 const TEST_SESSION_SECRET = 'a'.repeat(48);

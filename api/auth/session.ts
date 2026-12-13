@@ -5,7 +5,7 @@ import {
   parseCookieHeader,
   SESSION_COOKIE_NAME,
   verifySessionToken,
-} from '../../server/security/auth.ts';
+} from '../../server/security/auth.js';
 
 export async function GET(request: Request): Promise<Response> {
   const configured = isWebAuthConfigured();

@@ -1,4 +1,4 @@
-import { recordAuditLog } from '../../server/security/auditLog.ts';
+import { recordAuditLog } from '../../server/security/auditLog.js';
 import {
   buildClearSessionCookie,
   fromWebRequest,
@@ -8,7 +8,7 @@ import {
   parseCookieHeader,
   SESSION_COOKIE_NAME,
   verifySessionToken,
-} from '../../server/security/auth.ts';
+} from '../../server/security/auth.js';
 
 export async function POST(request: Request): Promise<Response> {
   const reqHeaders = fromWebRequest(request);

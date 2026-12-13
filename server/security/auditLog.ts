@@ -1,5 +1,5 @@
-import { dbQuery } from '../db/client.ts';
-import { logSecurityEvent, redactSensitiveData } from './errors.ts';
+import { dbQuery } from '../db/client.js';
+import { logSecurityEvent, redactSensitiveData } from './errors.js';
 
 export interface AuditEntry {
   actorType: 'web_session' | 'whatsapp' | 'chatgpt' | 'system';

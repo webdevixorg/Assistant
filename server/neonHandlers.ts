@@ -1,7 +1,7 @@
 import Groq from 'groq-sdk';
-import { dbQuery, withTransaction } from './db/client.ts';
-import { recordAuditLog } from './security/auditLog.ts';
-import { AppError } from './security/errors.ts';
+import { dbQuery, withTransaction } from './db/client.js';
+import { recordAuditLog } from './security/auditLog.js';
+import { AppError } from './security/errors.js';
 import {
   ALLOWED_STORE_BRANDS,
   validateAiPromptPayload,
@@ -13,7 +13,7 @@ import {
   validateVoidReceiptPayload,
   type StoreBrand,
   type ValidatedDashboardOptions,
-} from './security/validation.ts';
+} from './security/validation.js';
 
 export interface OperationActor {
   actorType: 'web_session' | 'whatsapp' | 'chatgpt' | 'system';

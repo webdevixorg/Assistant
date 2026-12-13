@@ -2,17 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express, { type Express, type Request, type Response } from 'express';
-import { dbQuery } from './db/client.ts';
+import { dbQuery } from './db/client.js';
 import {
   handleGetDashboard,
   handleGroqAi,
   handleLogRefill,
   handleSetUtilization,
   handleVoidReceipt,
-} from './neonHandlers.ts';
-import { handleChatGptAction } from './chatgpt/actionsHandler.ts';
-import { createInventoryActionRouter, type InventoryRouterDeps } from './routes/inventoryAction.ts';
-import { recordAuditLog } from './security/auditLog.ts';
+} from './neonHandlers.js';
+import { handleChatGptAction } from './chatgpt/actionsHandler.js';
+import { createInventoryActionRouter, type InventoryRouterDeps } from './routes/inventoryAction.js';
+import { recordAuditLog } from './security/auditLog.js';
 import {
   authenticateChatGPTRequest,
   authenticateWebRequest,
@@ -28,11 +28,11 @@ import {
   SESSION_COOKIE_NAME,
   verifyPasscode,
   verifySessionToken,
-} from './security/auth.ts';
-import { AppError, toSafeErrorResponse } from './security/errors.ts';
-import { enforceRateLimit } from './security/rateLimit.ts';
-import { parseDashboardQuery } from './security/validation.ts';
-import { handleWhatsAppWebhookPost } from './whatsapp/cloudApi.ts';
+} from './security/auth.js';
+import { AppError, toSafeErrorResponse } from './security/errors.js';
+import { enforceRateLimit } from './security/rateLimit.js';
+import { parseDashboardQuery } from './security/validation.js';
+import { handleWhatsAppWebhookPost } from './whatsapp/cloudApi.js';
 
 export function loadEnvFiles(): void {
   for (const filename of ['.env.local', '.env']) {

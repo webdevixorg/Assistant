@@ -1,13 +1,13 @@
-import { handleGetDashboard } from '../server/neonHandlers.ts';
+import { handleGetDashboard } from '../server/neonHandlers.js';
 import {
   authenticateWebRequest,
   fromWebRequest,
   getClientIp,
   jsonResponse,
-} from '../server/security/auth.ts';
-import { toSafeErrorResponse } from '../server/security/errors.ts';
-import { enforceRateLimit } from '../server/security/rateLimit.ts';
-import { parseDashboardQuery } from '../server/security/validation.ts';
+} from '../server/security/auth.js';
+import { toSafeErrorResponse } from '../server/security/errors.js';
+import { enforceRateLimit } from '../server/security/rateLimit.js';
+import { parseDashboardQuery } from '../server/security/validation.js';
 
 export async function GET(request: Request): Promise<Response> {
   const reqHeaders = fromWebRequest(request);

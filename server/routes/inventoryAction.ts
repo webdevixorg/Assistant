@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import Groq from 'groq-sdk';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
-import { handleLogRefill } from '../neonHandlers.ts';
+import { handleLogRefill } from '../neonHandlers.js';
 
 type SqlClient = NeonQueryFunction<false, false>;
 type ChatCompletionTool = Groq.Chat.Completions.ChatCompletionTool;

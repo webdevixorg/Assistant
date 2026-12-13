@@ -1,5 +1,5 @@
-import { dbQuery } from '../db/client.ts';
-import { AppError } from './errors.ts';
+import { dbQuery } from '../db/client.js';
+import { AppError } from './errors.js';
 
 interface MemoryBucket {
   windowStartMs: number;

@@ -1,13 +1,13 @@
-import { dbQuery } from '../db/client.ts';
-import { processPantryAssistantMessage, type AiModelAdapter } from '../ai/pantryAssistant.ts';
-import { recordAuditLog } from '../security/auditLog.ts';
+import { dbQuery } from '../db/client.js';
+import { processPantryAssistantMessage, type AiModelAdapter } from '../ai/pantryAssistant.js';
+import { recordAuditLog } from '../security/auditLog.js';
 import {
   isAuthorizedWhatsAppPhone,
   normalizePhoneNumber,
   verifyMetaWebhookSignature,
-} from '../security/auth.ts';
-import { AppError, logSecurityEvent } from '../security/errors.ts';
-import { enforceRateLimit } from '../security/rateLimit.ts';
+} from '../security/auth.js';
+import { AppError, logSecurityEvent } from '../security/errors.js';
+import { enforceRateLimit } from '../security/rateLimit.js';
 
 const GRAPH_API_VERSION = process.env.WHATSAPP_GRAPH_API_VERSION?.trim() || 'v22.0';
 const memoryProcessedIds = new Set<string>();

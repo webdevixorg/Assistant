@@ -4,9 +4,9 @@ import {
   getClientIp,
   jsonResponse,
   securityHeaders,
-} from '../../server/security/auth.ts';
-import { toSafeErrorResponse } from '../../server/security/errors.ts';
-import { handleWhatsAppWebhookPost } from '../../server/whatsapp/cloudApi.ts';
+} from '../../server/security/auth.js';
+import { toSafeErrorResponse } from '../../server/security/errors.js';
+import { handleWhatsAppWebhookPost } from '../../server/whatsapp/cloudApi.js';
 
 function timingSafeEqualStr(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a, 'utf8').digest();

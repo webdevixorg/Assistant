@@ -2,14 +2,14 @@ import {
   ALLOWED_ASSISTANT_TOOLS,
   executeConfirmedAction,
   runPredefinedTool,
-} from '../ai/pantryAssistant.ts';
-import type { OperationActor } from '../neonHandlers.ts';
-import { recordAuditLog } from '../security/auditLog.ts';
+} from '../ai/pantryAssistant.js';
+import type { OperationActor } from '../neonHandlers.js';
+import { recordAuditLog } from '../security/auditLog.js';
 import {
   cancelPendingConfirmation,
   consumePendingConfirmation,
-} from '../security/confirmations.ts';
-import { AppError } from '../security/errors.ts';
+} from '../security/confirmations.js';
+import { AppError } from '../security/errors.js';
 
 export const CHATGPT_ALLOWED_OPERATIONS = [
   ...ALLOWED_ASSISTANT_TOOLS,

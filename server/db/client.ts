@@ -1,5 +1,5 @@
 import pg, { type Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
-import { AppError } from '../security/errors.ts';
+import { AppError } from '../security/errors.js';
 
 let sharedPool: Pool | null = null;
 let sharedPoolUrl: string | null = null;

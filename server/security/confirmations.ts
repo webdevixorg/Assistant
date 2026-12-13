@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { dbQuery } from '../db/client.ts';
-import { AppError } from './errors.ts';
+import { dbQuery } from '../db/client.js';
+import { AppError } from './errors.js';
 
 export type ConfirmationChannel = 'whatsapp' | 'chatgpt' | 'web';
 export type ConfirmableActionType =

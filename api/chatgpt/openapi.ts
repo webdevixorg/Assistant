@@ -5,8 +5,8 @@ import {
   fromWebRequest,
   jsonResponse,
   securityHeaders,
-} from '../../server/security/auth.ts';
-import { toSafeErrorResponse } from '../../server/security/errors.ts';
+} from '../../server/security/auth.js';
+import { toSafeErrorResponse } from '../../server/security/errors.js';
 
 /**
  * Serves the ChatGPT Actions OpenAPI 3.1 specification (protected by CHATGPT_BEARER_TOKEN).

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { AppError } from './errors.ts';
+import { AppError } from './errors.js';
 
 export const SESSION_COOKIE_NAME = 'pantrypulse_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24; // 24 hours

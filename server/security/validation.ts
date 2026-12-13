@@ -1,4 +1,4 @@
-import { AppError } from './errors.ts';
+import { AppError } from './errors.js';
 
 export const ALLOWED_STORE_BRANDS = ['Keells Super', 'Glomark'] as const;
 export type StoreBrand = (typeof ALLOWED_STORE_BRANDS)[number];
